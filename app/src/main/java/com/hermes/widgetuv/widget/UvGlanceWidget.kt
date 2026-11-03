@@ -10,6 +10,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.Preferences
 import androidx.glance.GlanceId
+import androidx.glance.appwidget.SizeMode
+import androidx.glance.LocalSize
 import androidx.glance.GlanceModifier
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
@@ -36,6 +38,9 @@ class UvGlanceWidget : GlanceAppWidget() {
 
     override var stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
 
+    // Recompose with the real size of each placed widget, so text and hours follow the cell size.
+    override val sizeMode: SizeMode = SizeMode.Exact
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val repository = UvRepository(context)
         val (info, _) = repository.getCurrentUvInfo(forceGpsSync = false)
@@ -49,6 +54,8 @@ class UvGlanceWidget : GlanceAppWidget() {
 
     @Composable
     private fun UvWidgetContent(isEnglish: Boolean, info: UvCurrentInfo) {
+        val size = LocalSize.current
+        val scale = widgetScale(size, 80.dp, 80.dp)
         val risk = info.riskLevel
         val riskColor = Color(android.graphics.Color.parseColor(risk.hexColor))
         val darkCardBg = Color(0xDD121316)
@@ -82,7 +89,7 @@ class UvGlanceWidget : GlanceAppWidget() {
                         text = "☀️ UV",
                         style = TextStyle(
                             color = ColorProvider(textSecondary),
-                            fontSize = 11.sp,
+                            fontSize = (11 * scale).sp,
                             fontWeight = FontWeight.Medium
                         )
                     )
@@ -95,7 +102,7 @@ class UvGlanceWidget : GlanceAppWidget() {
                     text = formatUv(info.currentUv, isEnglish),
                     style = TextStyle(
                         color = ColorProvider(risk.textColor(onDark = true)),
-                        fontSize = 28.sp,
+                        fontSize = (28 * scale).sp,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center
                     )
@@ -112,7 +119,7 @@ class UvGlanceWidget : GlanceAppWidget() {
                         text = risk.getLabel(isEnglish).uppercase(Locale.getDefault()),
                         style = TextStyle(
                             color = ColorProvider(risk.badgeTextColor),
-                            fontSize = 10.sp,
+                            fontSize = (10 * scale).sp,
                             fontWeight = FontWeight.Bold
                         )
                     )
@@ -126,7 +133,7 @@ class UvGlanceWidget : GlanceAppWidget() {
                     text = "$maxPrefix ${formatUv(info.maxTodayUv, isEnglish)} (${info.maxTime})",
                     style = TextStyle(
                         color = ColorProvider(textSecondary),
-                        fontSize = 10.sp,
+                        fontSize = (10 * scale).sp,
                         textAlign = TextAlign.Center
                     )
                 )

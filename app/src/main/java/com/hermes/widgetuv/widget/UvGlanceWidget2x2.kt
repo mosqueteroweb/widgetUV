@@ -10,6 +10,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.Preferences
 import androidx.glance.GlanceId
+import androidx.glance.appwidget.SizeMode
+import androidx.glance.LocalSize
 import androidx.glance.GlanceModifier
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
@@ -41,6 +43,9 @@ class UvGlanceWidget2x2 : GlanceAppWidget() {
 
     override var stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
 
+    // Recompose with the real size of each placed widget, so text and hours follow the cell size.
+    override val sizeMode: SizeMode = SizeMode.Exact
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val repository = UvRepository(context)
         val (info, hourly) = repository.getCurrentUvInfo(forceGpsSync = false)
@@ -54,13 +59,19 @@ class UvGlanceWidget2x2 : GlanceAppWidget() {
 
     @Composable
     private fun UvWidget2x2Content(isEnglish: Boolean, info: UvCurrentInfo, hourlyList: List<UvHourlyPoint>) {
+        val size = LocalSize.current
+        val scale = widgetScale(size, 160.dp, 160.dp)
         val risk = info.riskLevel
         val riskColor = Color(android.graphics.Color.parseColor(risk.hexColor))
         val darkCardBg = Color(0xDD121316)
         val textSecondary = Color(0xFF94A3B8)
         val currentHour = LocalDateTime.now().hour
+        // As many hours as fit whole across the widget (padding 24 dp plus the current-hour highlight),
+        // each about 23 dp wide at design size and growing with the text.
+        val hourSlots = ((size.width.value - 30f) / (23f * scale)).toInt().coerceIn(3, 8)
+        val before = (hourSlots - 1) / 2
 
-        // Center 5 hours around the current hour
+        // Center the hours around the current hour
         val currentIndex = hourlyList.indexOfFirst {
             val h = try { it.hourLabel.split(":")[0].toInt() } catch (e: Exception) { -1 }
             h == currentHour
@@ -68,11 +79,11 @@ class UvGlanceWidget2x2 : GlanceAppWidget() {
 
         val startIndex = when {
             currentIndex < 0 -> 0
-            currentIndex - 2 < 0 -> 0
-            currentIndex + 3 > hourlyList.size -> (hourlyList.size - 5).coerceAtLeast(0)
-            else -> currentIndex - 2
+            currentIndex - before < 0 -> 0
+            currentIndex + (hourSlots - before) > hourlyList.size -> (hourlyList.size - hourSlots).coerceAtLeast(0)
+            else -> currentIndex - before
         }
-        val displayHours = hourlyList.drop(startIndex).take(5)
+        val displayHours = hourlyList.drop(startIndex).take(hourSlots)
 
         Box(
             modifier = GlanceModifier
@@ -101,7 +112,7 @@ class UvGlanceWidget2x2 : GlanceAppWidget() {
                         text = "📍 ${info.locationName}",
                         style = TextStyle(
                             color = ColorProvider(Color.White),
-                            fontSize = 12.sp,
+                            fontSize = (12 * scale).sp,
                             fontWeight = FontWeight.Bold
                         )
                     )
@@ -110,7 +121,7 @@ class UvGlanceWidget2x2 : GlanceAppWidget() {
                         text = String.format(Locale.US, "%02d:00", currentHour),
                         style = TextStyle(
                             color = ColorProvider(textSecondary),
-                            fontSize = 11.sp
+                            fontSize = (11 * scale).sp
                         )
                     )
                 }
@@ -122,7 +133,7 @@ class UvGlanceWidget2x2 : GlanceAppWidget() {
                     text = formatUv(info.currentUv, isEnglish),
                     style = TextStyle(
                         color = ColorProvider(risk.textColor(onDark = true)),
-                        fontSize = 34.sp,
+                        fontSize = (34 * scale).sp,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center
                     )
@@ -138,7 +149,7 @@ class UvGlanceWidget2x2 : GlanceAppWidget() {
                         text = risk.getLabel(isEnglish).uppercase(Locale.getDefault()),
                         style = TextStyle(
                             color = ColorProvider(risk.badgeTextColor),
-                            fontSize = 10.sp,
+                            fontSize = (10 * scale).sp,
                             fontWeight = FontWeight.Bold
                         )
                     )
@@ -151,7 +162,7 @@ class UvGlanceWidget2x2 : GlanceAppWidget() {
                     text = "$peakPrefix ${formatUv(info.maxTodayUv, isEnglish)} (${info.maxTime})",
                     style = TextStyle(
                         color = ColorProvider(textSecondary),
-                        fontSize = 10.sp,
+                        fontSize = (10 * scale).sp,
                         textAlign = TextAlign.Center
                     )
                 )
@@ -186,7 +197,7 @@ class UvGlanceWidget2x2 : GlanceAppWidget() {
                                 text = hourShort,
                                 style = TextStyle(
                                     color = if (isThisHour) ColorProvider(Color(0xFFF59E0B)) else ColorProvider(textSecondary),
-                                    fontSize = 10.sp,
+                                    fontSize = (10 * scale).sp,
                                     fontWeight = if (isThisHour) FontWeight.Bold else FontWeight.Normal
                                 )
                             )
@@ -202,7 +213,7 @@ class UvGlanceWidget2x2 : GlanceAppWidget() {
                                 text = formatUv(item.uv, isEnglish),
                                 style = TextStyle(
                                     color = ColorProvider(Color.White),
-                                    fontSize = 10.sp,
+                                    fontSize = (10 * scale).sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             )
@@ -238,7 +249,7 @@ class UvGlanceWidget2x2 : GlanceAppWidget() {
                         text = tip,
                         style = TextStyle(
                             color = ColorProvider(Color.White),
-                            fontSize = 10.sp,
+                            fontSize = (10 * scale).sp,
                             fontWeight = FontWeight.Medium
                         )
                     )
