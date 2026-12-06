@@ -2,6 +2,11 @@
 
 Proyecto completo de Widget 1x1 para pantalla de inicio en Android (optimizado para Samsung Galaxy S26 Ultra y One UI), enfocado en la monitorización en tiempo real del **Índice Ultravioleta (UV)** con código de colores según el estándar internacional de la OMS.
 
+<p align="center">
+  <img src="docs/capturas/1.png" width="200" alt="App con el índice UV por horas">
+  <img src="docs/capturas/2.png" width="200" alt="Widgets disponibles">
+</p>
+
 ---
 
 ## 📱 Características Principales
