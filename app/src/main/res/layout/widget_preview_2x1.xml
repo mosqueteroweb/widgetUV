@@ -1,12 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_preview_bg" android:gravity="center_vertical" android:orientation="horizontal" android:padding="10dp">
-    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:orientation="vertical">
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="5,2" android:textColor="#FDD835" android:textSize="30sp" android:textStyle="bold" />
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/widget_preview_badge" android:paddingHorizontal="6dp" android:paddingVertical="2dp" android:text="MODERADO" android:textColor="#000000" android:textSize="10sp" android:textStyle="bold" />
+<!-- Preview shown in the widget picker (Android 12+): what the widget really looks like. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_preview_bg" android:gravity="center_vertical" android:orientation="horizontal" android:padding="12dp">
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1.7" android:orientation="vertical">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:text="@string/preview_place" android:textColor="#B6C2D2" android:textSize="10dp" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:text="@string/preview_label" android:textColor="#FFFFFF" android:textSize="11dp" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:text="@string/preview_hours" android:textColor="#FFB547" android:textSize="20dp" android:textStyle="bold" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:text="@string/preview_now" android:textColor="#B6C2D2" android:textSize="10dp" />
     </LinearLayout>
-    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:layout_weight="1" android:orientation="vertical">
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="☀️ UV" android:textColor="#94A3B8" android:textSize="11sp" />
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Máx 7,1 (14:00)" android:textColor="#94A3B8" android:textSize="10sp" />
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:text="15:00 6,4 · 16:00 4,8 · 17:00 3,0" android:textColor="#CBD5E1" android:textSize="10sp" />
-    </LinearLayout>
+    <ImageView android:layout_width="0dp" android:layout_height="44dp" android:layout_marginStart="8dp" android:layout_weight="1" android:importantForAccessibility="no" android:scaleType="fitXY" android:src="@drawable/widget_preview_bars" />
 </LinearLayout>

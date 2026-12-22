@@ -1,12 +1,12 @@
-Widget UV es una aplicación ligera, de código abierto y sin publicidad diseñada para monitorizar la radiación solar y el Índice Ultravioleta (UV) en tiempo real desde la pantalla de inicio de tu dispositivo Android.
+Widget UV te dice a qué horas tienes que protegerte del sol hoy, en la app y en la pantalla de inicio. Es ligera, de código abierto y sin publicidad.
 
-Características principales:
-• 3 Tamaños de Widgets interactivos para el escritorio:
-  - 1x1 Compacto: Índice actual con código de colores de la OMS y pico solar diario.
-  - 2x1 Horizontal: Valor actual y evolución horaria de las próximas horas.
-  - 2x2 Completo: Provincia actual, histograma de radiación solar y consejos de protección.
-• Máximo ahorro de batería: La curva solar del día se descarga a las 7:00 y a las 14:00 y la ubicación solo se consulta al abrir la app, actualizando el widget en memoria local sin consumir batería ni datos durante el resto de la jornada.
-• Detección automática de provincia mediante geolocalización inversa en tiempo real.
-• Curva solar horaria de 7:00 a 22:00 centrada automáticamente en la hora actual.
-• Carrusel de recomendaciones de salud: fotoprotección personalizada, factor solar (FPS), síntesis de Vitamina D y protección ocular UV400.
-• 100% Privado y de Código Abierto: Sin rastreadores, sin analíticas y sin publicidad. Datos meteorológicos provistos por la API abierta de Open-Meteo.
+• Horas de protección: de qué hora a qué hora el índice ultravioleta (UV) llega a 3 o más, el valor desde el que la Organización Mundial de la Salud recomienda protegerse.
+• Tres widgets que se adaptan a su hueco: 1x1 con la franja y el índice de ahora, 2x1 con el perfil del día y 2x2 con las horas y el máximo.
+• Curva del día con los colores de la OMS: tócala para ver el índice de cada hora.
+• Previsión de mañana.
+• Tu ubicación aproximada o la ciudad que elijas, con su hora local.
+• Poca batería: la previsión se descarga a las 7:00 y a las 14:00, y la ubicación solo se consulta al abrir la app.
+• Funciona sin conexión con la última previsión descargada, y avisa si no es de hoy.
+• En español e inglés, con textos para lector de pantalla y letra grande.
+
+Sin anuncios ni estadísticas. Los datos vienen de Open-Meteo.

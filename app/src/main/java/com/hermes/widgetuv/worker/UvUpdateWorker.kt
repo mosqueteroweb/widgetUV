@@ -11,6 +11,7 @@ import com.hermes.widgetuv.widget.UvGlanceWidget
 import com.hermes.widgetuv.widget.UvGlanceWidget2x1
 import com.hermes.widgetuv.widget.UvGlanceWidget2x2
 import com.hermes.widgetuv.widget.WidgetKeys
+import kotlinx.coroutines.CancellationException
 
 suspend fun updateAllGlanceWidgets(context: Context) {
     val appContext = context.applicationContext ?: context
@@ -33,26 +34,30 @@ suspend fun updateAllGlanceWidgets(context: Context) {
     }
 }
 
-/**
- * Worker for GPS + Network Full Sync (Triggered at 7:00 AM and 2:00 PM)
- */
+/** Downloads the forecast at 7:00 and 14:00. */
 class UvSyncWorker(
     private val context: Context,
     params: WorkerParameters
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val slot = inputData.getString("SLOT_TAG") ?: "SCHEDULED"
-        val repository = UvRepository(context)
-        return try {
-            repository.syncWithGpsAndApi(slot)
-            updateAllGlanceWidgets(context)
-            // Re-schedule next daily occurrences
-            UvScheduleManager.scheduleDailySyncs(context)
-            Result.success()
+        val downloaded = try {
+            UvRepository(context).sync()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            Result.retry()
+            false
         }
+        if (!downloaded && runAttemptCount < MAX_RETRIES) return Result.retry()
+        updateAllGlanceWidgets(context)
+        // Re-schedule next daily occurrences
+        UvScheduleManager.scheduleDailySyncs(context)
+        return if (downloaded) Result.success() else Result.failure()
+    }
+
+    private companion object {
+        /** With the 5 minutes of the first wait doubling each time, the last try is 75 minutes later. */
+        const val MAX_RETRIES = 4
     }
 }
 

@@ -1,12 +1,12 @@
-Widget UV is a lightweight, open-source, ad-free Android app designed to monitor solar radiation and the UV Index in real time directly from your home screen.
+Widget UV tells you when to protect yourself from the sun today, in the app and on your home screen. It is lightweight, open source and ad-free.
 
-Key Features:
-• 3 Interactive Widget sizes:
-  - 1x1 Compact: Current UV value with WHO risk color scale and daily solar peak.
-  - 2x1 Horizontal: Current level and next hours forecast.
-  - 2x2 Full: Current province, solar histogram, and health advice.
-• Smart battery saving: the 24h solar curve is downloaded at 7:00 AM and 2:00 PM and your location is only read when you open the app, updating locally with zero battery drain.
-• Automatic province detection via real-time reverse geocoding.
-• Hourly UV curve from 7:00 to 22:00 centered on the current hour.
-• Health recommendations: personalized sun protection, SPF advice, Vitamin D synthesis guidelines, and UV400 eye care.
-• 100% Private and Open Source: No ads, no trackers, powered by the open Open-Meteo API.
+• Protection hours: from when to when the ultraviolet (UV) index reaches 3 or more, the value from which the World Health Organization recommends protection.
+• Three widgets that adapt to their space: 1x1 with the hours and the index right now, 2x1 with the profile of the day and 2x2 with the hours and the peak.
+• Curve of the day in the WHO colours: touch it to see the index of each hour.
+• Tomorrow's forecast.
+• Your approximate location or the town you choose, in its local time.
+• Low battery use: the forecast is downloaded at 7:00 and 14:00, and your location is only read when you open the app.
+• Works offline with the last downloaded forecast, and tells you when it is not from today.
+• In Spanish and English, with screen reader support and large text.
+
+No ads or analytics. Data from Open-Meteo.

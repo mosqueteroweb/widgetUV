@@ -27,8 +27,8 @@ android {
         applicationId = "com.hermes.widgetuv"
         minSdk = 26
         targetSdk = 34
-        versionCode = 12
-        versionName = "1.6.1"
+        versionCode = 13
+        versionName = "2.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

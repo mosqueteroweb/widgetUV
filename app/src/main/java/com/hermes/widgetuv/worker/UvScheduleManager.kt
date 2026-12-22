@@ -20,31 +20,18 @@ object UvScheduleManager {
     fun scheduleDailySyncs(context: Context) {
         val workManager = WorkManager.getInstance(context)
 
-        // 1. Schedule 7:00 AM Worker
-        val delay7am = calculateDelayToNext(7, 0)
-        val request7am = OneTimeWorkRequestBuilder<UvSyncWorker>()
-            .setInitialDelay(delay7am.toMillis(), TimeUnit.MILLISECONDS)
-            .setInputData(workDataOf("SLOT_TAG" to "7:00 AM"))
-            .setConstraints(
-                Constraints.Builder()
-                    .setRequiredNetworkType(NetworkType.CONNECTED)
-                    .build()
-            )
-            .build()
-        workManager.enqueueUniqueWork(WORK_7AM, ExistingWorkPolicy.REPLACE, request7am)
-
-        // 2. Schedule 2:00 PM (14:00) Worker
-        val delay2pm = calculateDelayToNext(14, 0)
-        val request2pm = OneTimeWorkRequestBuilder<UvSyncWorker>()
-            .setInitialDelay(delay2pm.toMillis(), TimeUnit.MILLISECONDS)
-            .setInputData(workDataOf("SLOT_TAG" to "2:00 PM"))
-            .setConstraints(
-                Constraints.Builder()
-                    .setRequiredNetworkType(NetworkType.CONNECTED)
-                    .build()
-            )
-            .build()
-        workManager.enqueueUniqueWork(WORK_2PM, ExistingWorkPolicy.REPLACE, request2pm)
+        listOf(WORK_7AM to 7, WORK_2PM to 14).forEach { (name, hour) ->
+            val request = OneTimeWorkRequestBuilder<UvSyncWorker>()
+                .setInitialDelay(calculateDelayToNext(hour, 0).toMillis(), TimeUnit.MILLISECONDS)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 5, TimeUnit.MINUTES)
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                        .build()
+                )
+                .build()
+            workManager.enqueueUniqueWork(name, ExistingWorkPolicy.REPLACE, request)
+        }
     }
 
     private fun scheduleHourlyLocalRefresh(context: Context) {

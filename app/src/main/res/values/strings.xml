@@ -1,14 +1,14 @@
 <resources>
-    <string name="app_name">Widget UV</string>
-    <string name="widget_name">Índice UV (1x1)</string>
-    <string name="widget_2x1_name">Índice UV (2x1 Horizontal)</string>
-    <string name="widget_2x2_name">Índice UV (2x2 Completo)</string>
-    <string name="widget_description">Muestra el índice ultravioleta actual y pico diario en 1x1.</string>
-    <string name="widget_2x1_description">Widget horizontal con valor actual, próximas horas y pico diario.</string>
-    <string name="widget_2x2_description">Widget completo con provincia, gráfica horaria y recomendación de fotoprotección.</string>
-    <string name="uv_low">Bajo</string>
-    <string name="uv_moderate">Moderado</string>
-    <string name="uv_high">Alto</string>
-    <string name="uv_very_high">Muy Alto</string>
-    <string name="uv_extreme">Extremo</string>
+    <string name="app_name" translatable="false">Widget UV</string>
+    <string name="widget_name">Protección solar (1x1)</string>
+    <string name="widget_2x1_name">Protección solar (2x1)</string>
+    <string name="widget_2x2_name">Protección solar (2x2)</string>
+    <string name="widget_description">A qué horas protegerte y el índice UV de ahora.</string>
+    <string name="widget_2x1_description">A qué horas protegerte y cómo sube y baja el índice UV en el día.</string>
+    <string name="widget_2x2_description">A qué horas protegerte, el índice UV hora a hora y el máximo del día.</string>
+    <string name="preview_place">Madrid</string>
+    <string name="preview_label">Protégete</string>
+    <string name="preview_hours">11–17 h</string>
+    <string name="preview_now">Ahora 0,8</string>
+    <string name="preview_now_max">Ahora 0,8, máximo 7,1</string>
 </resources>

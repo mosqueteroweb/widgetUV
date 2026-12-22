@@ -3,105 +3,68 @@ package com.hermes.widgetuv.data.repository
 import android.content.Context
 import com.google.gson.Gson
 import com.hermes.widgetuv.data.api.OpenMeteoClient
+import com.hermes.widgetuv.data.location.GeoCoordinates
 import com.hermes.widgetuv.data.location.LocationHelper
-import com.hermes.widgetuv.data.model.CachedDayForecast
+import com.hermes.widgetuv.data.location.PlaceStore
 import com.hermes.widgetuv.data.model.LocationSource
-import com.hermes.widgetuv.data.model.UvCurrentInfo
-import com.hermes.widgetuv.data.model.UvHourlyPoint
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.util.Locale
+import com.hermes.widgetuv.data.model.Place
+import com.hermes.widgetuv.data.model.UvForecast
+import com.hermes.widgetuv.data.model.UvSnapshot
 
-class UvRepository(private val context: Context) {
-    private val apiClient = OpenMeteoClient()
+class UvRepository(context: Context) {
+    private val client = OpenMeteoClient()
     private val locationHelper = LocationHelper(context)
+    private val places = PlaceStore(context)
     private val prefs = context.getSharedPreferences("widget_uv_forecast_cache", Context.MODE_PRIVATE)
     private val gson = Gson()
 
-    /** Today's forecast from the cache if there is one; otherwise (or when forced) locates and downloads. */
-    suspend fun getCurrentUvInfo(forceGpsSync: Boolean = false, slotTag: String = "MANUAL"): Pair<UvCurrentInfo, List<UvHourlyPoint>> {
-        if (forceGpsSync || readTodayForecast() == null) syncWithGpsAndApi(slotTag)
-        return cachedUvInfo()
+    /** What the cache says right now, without location or network. */
+    fun snapshot(): UvSnapshot {
+        val chosen = places.chosen
+        return UvSnapshot.of(readForecast(chosen), fallbackPlace = chosen?.name.orEmpty())
     }
 
-    private fun readTodayForecast(): CachedDayForecast? {
-        val cachedJson = prefs.getString("day_forecast_v2", null) ?: return null
-        return try {
-            gson.fromJson(cachedJson, CachedDayForecast::class.java)
-                ?.takeIf { it.dateIso == LocalDate.now().toString() && it.hourly24Uv.size == 24 }
-        } catch (e: Exception) {
-            null
-        }
+    suspend fun downloadIfMissing() {
+        if (!snapshot().hasData) sync()
     }
 
-    /** What the cache says for the current hour, without location or network. */
-    fun cachedUvInfo(): Pair<UvCurrentInfo, List<UvHourlyPoint>> {
-        val forecast = readTodayForecast()
-        val currentHour = LocalDateTime.now().hour
-        if (forecast != null) {
-            // Direct index matching: currentHour (0..23) corresponds exactly to hourly24Uv[currentHour]
-            val currentUv = forecast.hourly24Uv.getOrElse(currentHour) { 0.0 }
-            val isDay = currentUv > 0.0 || (currentHour in 7..21)
+    /** Locates (unless a town was chosen) and downloads. False when it could not: the old forecast stays. */
+    suspend fun sync(): Boolean {
+        val chosen = places.chosen
+        val target = chosen?.let { GeoCoordinates(it.latitude, it.longitude, it.name, LocationSource.MANUAL) }
+            ?: locationHelper.getCurrentLocation()
+        val downloaded = client.fetchUv(target.latitude, target.longitude).getOrNull() ?: return false
+        // The place was changed meanwhile: this forecast is no longer the one wanted.
+        if (places.chosen != chosen) return false
 
-            val info = UvCurrentInfo(
-                currentUv = currentUv,
-                maxTodayUv = forecast.maxTodayUv,
-                maxTime = forecast.maxTime,
-                isDay = isDay,
-                locationName = forecast.locationLabel,
-                syncSlot = forecast.syncSlot,
-                lastUpdated = forecast.lastSyncTimestamp,
-                locationSource = forecast.locationSource ?: LocationSource.CURRENT
-            )
-
-            // UI Curve: filter 7:00 AM (hour 7) to 22:00 PM (hour 22)
-            val displayList = mutableListOf<UvHourlyPoint>()
-            for (hour in 7..22) {
-                val uv = forecast.hourly24Uv.getOrElse(hour) { 0.0 }
-                val label = forecast.hourly24Labels.getOrElse(hour) { String.format(Locale.US, "%02d:00", hour) }
-                displayList.add(
-                    UvHourlyPoint(
-                        timeIso = "${forecast.dateIso}T$label",
-                        hourLabel = label,
-                        uv = uv
-                    )
-                )
-            }
-
-            return Pair(info, displayList)
-        }
-
-        // Fallback if offline and no cache
-        return Pair(UvCurrentInfo.noData(), emptyList())
+        val forecast = UvForecast(
+            days = downloaded.days,
+            placeName = target.label,
+            latitude = target.latitude,
+            longitude = target.longitude,
+            zoneId = downloaded.zoneId,
+            source = target.source,
+            downloadedAt = System.currentTimeMillis()
+        )
+        prefs.edit().remove(OLD_KEY).putString(KEY, gson.toJson(forecast)).apply()
+        return true
     }
 
-    suspend fun syncWithGpsAndApi(slotTag: String): CachedDayForecast? {
-        val location = locationHelper.getCurrentLocation()
-        val result = apiClient.fetchUvData(location.latitude, location.longitude, location.label)
-
-        if (result.isSuccess) {
-            val parsed = result.getOrThrow()
-            val todayStr = LocalDate.now().toString()
-
-            val cached = CachedDayForecast(
-                dateIso = todayStr,
-                hourly24Uv = parsed.hourly24Uv,
-                hourly24Labels = parsed.hourly24Labels,
-                maxTodayUv = parsed.currentInfo.maxTodayUv,
-                maxTime = parsed.currentInfo.maxTime,
-                locationLabel = location.label,
-                lastSyncTimestamp = System.currentTimeMillis(),
-                syncSlot = slotTag,
-                locationSource = location.source
-            )
-
-            prefs.edit()
-                .putString("day_forecast_v2", gson.toJson(cached))
-                .apply()
-
-            return cached
+    /** Ignores a forecast for another place than the one chosen, so it is never shown under its name. */
+    private fun readForecast(chosen: Place?): UvForecast? {
+        val forecast = prefs.getString(KEY, null)
+            ?.let { runCatching { gson.fromJson(it, UvForecast::class.java) }.getOrNull() } ?: return null
+        val matches = if (chosen == null) {
+            forecast.source != LocationSource.MANUAL
+        } else {
+            forecast.source == LocationSource.MANUAL &&
+                forecast.latitude == chosen.latitude && forecast.longitude == chosen.longitude
         }
+        return forecast.takeIf { matches }
+    }
 
-        return null
+    private companion object {
+        const val KEY = "forecast_v3"
+        const val OLD_KEY = "day_forecast_v2"
     }
 }

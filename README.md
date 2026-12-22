@@ -1,31 +1,23 @@
-# Widget UV (1x1) para Android & Samsung Galaxy (One UI)
+# Widget UV para Android
 
-Proyecto completo de Widget 1x1 para pantalla de inicio en Android (optimizado para Samsung Galaxy S26 Ultra y One UI), enfocado en la monitorización en tiempo real del **Índice Ultravioleta (UV)** con código de colores según el estándar internacional de la OMS.
+App y widgets que dicen **a qué horas tienes que protegerte del sol hoy**, con el índice ultravioleta (UV) previsto para el sitio donde estás o la ciudad que elijas.
 
 <p align="center">
-  <img src="docs/capturas/1.png" width="200" alt="App con el índice UV por horas">
-  <img src="docs/capturas/2.png" width="200" alt="Widgets disponibles">
+  <img src="docs/capturas/1.png" width="200" alt="App con las horas de protección y la curva del día">
+  <img src="docs/capturas/2.png" width="200" alt="Los tres widgets en la pantalla de inicio">
 </p>
 
 ---
 
-## 📱 Características Principales
+## 📱 Características principales
 
-1. **Diseño 1x1 Compacto**:
-   - Visualización grande del valor UV actual (ej. `7.2`).
-   - Badge con el nivel de riesgo en color dinámico (*Bajo*, *Moderado*, *Alto*, *Muy Alto*, *Extremo*).
-   - Previsión del pico máximo de UV del día y su hora estimada (ej. `Máx 8.5 (14:00)`).
-   - Fondo oscuro translúcido con esquinas redondeadas adaptadas a One UI.
-2. **Eficiencia y Batería**:
-   - Actualización inteligente periódica en segundo plano vía `WorkManager`.
-   - Reposo automático fuera de horas de luz solar para no consumir batería innecesaria.
-3. **App de Detalle en Jetpack Compose**:
-   - Gráfico/carrusel de radiación UV por horas (00:00 - 23:00).
-   - Consejos de fotoprotección y salud personalizados según el nivel UV.
-   - Botón de refresco instantáneo que sincroniza widgets y app.
-4. **Dos opciones de despliegue**:
-   - **App Nativa Android** (Kotlin + Jetpack Glance).
-   - **Preset para KWGT** (Kustom Widget Maker) con fórmulas de Open-Meteo en [kwgt/KWGT_PRESET_GUIDE.md](kwgt/KWGT_PRESET_GUIDE.md).
+1. **Horas de protección**: de qué hora a qué hora el índice llega a 3 o más, el valor desde el que la OMS recomienda protegerse. Se redondea al lado seguro.
+2. **Tres widgets** (1x1, 2x1 y 2x2) que se adaptan al tamaño de su hueco. El 2x1 y el 2x2 añaden el perfil del día.
+3. **Curva del día** con los colores de la OMS, y la previsión de mañana.
+4. **Tu ubicación aproximada o una ciudad a mano**: la ubicación se redondea a 1 km y solo se consulta al abrir la app.
+5. **Poca batería**: la previsión se descarga a las 7:00 y a las 14:00 y se guardan tres días, así que funciona sin conexión.
+6. **En español e inglés**, sin anuncios ni estadísticas.
+7. **Preset para KWGT** (Kustom Widget Maker) con fórmulas de Open-Meteo en [kwgt/KWGT_PRESET_GUIDE.md](kwgt/KWGT_PRESET_GUIDE.md).
 
 ---
 
@@ -41,38 +33,27 @@ Proyecto completo de Widget 1x1 para pantalla de inicio en Android (optimizado p
 
 ---
 
-## 🛠️ Estructura del Código
+## 🛠️ Estructura del código
 
 ```
-widgetUV/
-├── app/
-│   ├── src/main/
-│   │   ├── java/com/hermes/widgetuv/
-│   │   │   ├── data/
-│   │   │   │   ├── api/OpenMeteoClient.kt       # Cliente HTTP para la API de Open-Meteo
-│   │   │   │   ├── location/LocationHelper.kt   # Gestión de GPS y fallback
-│   │   │   │   ├── model/UvData.kt              # Modelos de datos y escala OMS
-│   │   │   │   └── repository/UvRepository.kt   # Caché local y sincronización
-│   │   │   ├── ui/
-│   │   │   │   ├── theme/Theme.kt               # Tema Material 3 / Dynamic Colors
-│   │   │   │   └── MainActivity.kt              # Pantalla principal con gráfico por horas
-│   │   │   ├── widget/
-│   │   │   │   ├── UvGlanceWidget.kt            # Definición del Widget 1x1 en Jetpack Glance
-│   │   │   │   └── UvWidgetReceiver.kt          # Receptor de ciclo de vida del widget
-│   │   │   └── worker/
-│   │   │       ├── BootReceiver.kt              # Reactivación tras reinicio del móvil
-│   │   │       └── UvUpdateWorker.kt            # Actualizaciones periódicas en segundo plano
-│   │   ├── res/
-│   │   │   ├── drawable/                        # Vectores e iconos de launcher
-│   │   │   ├── values/                          # Strings, colors y estilos
-│   │   │   └── xml/uv_widget_info.xml           # Configuración de tamaño 1x1 del widget
-│   │   └── AndroidManifest.xml
-│   └── build.gradle.kts
-├── kwgt/
-│   └── KWGT_PRESET_GUIDE.md                     # Fórmulas y guía para Kustom Widget Maker
-├── build.gradle.kts
-├── gradle/libs.versions.toml
-└── settings.gradle.kts
+app/src/main/java/com/hermes/widgetuv/
+├── data/
+│   ├── api/OpenMeteoClient.kt        # Previsión y búsqueda de ciudades en Open-Meteo
+│   ├── location/LocationHelper.kt    # Ubicación aproximada y nombre del lugar
+│   ├── location/PlaceStore.kt        # Ciudad elegida a mano y últimas usadas
+│   ├── model/Protection.kt           # Horas de protección y qué toca en cada momento
+│   ├── model/UvData.kt               # Escala de la OMS y previsión guardada
+│   └── repository/UvRepository.kt    # Caché y descarga
+├── ui/
+│   ├── MainActivity.kt               # Estado y navegación
+│   ├── DayScreen.kt, UvChart.kt      # Pantalla del día y curva
+│   ├── PlaceScreen.kt                # Elegir lugar
+│   ├── AboutScreen.kt                # Acerca de
+│   └── UvTexts.kt                    # Textos de la app y los widgets, en español e inglés
+├── widget/
+│   ├── WidgetCard.kt, WidgetBars.kt  # Lo común a los tres tamaños
+│   └── UvGlanceWidget*.kt            # 1x1, 2x1 y 2x2
+└── worker/                           # Descargas a las 7:00 y 14:00 y refresco cada hora
 ```
 
 ---
@@ -81,7 +62,7 @@ widgetUV/
 
 ### Opción 1: Compilar la App Nativa con Android Studio
 1. Abre la carpeta `widgetUV` en **Android Studio**.
-2. Conecta tu Samsung Galaxy S26 Ultra (o usa un emulador).
+2. Conecta tu móvil (o usa un emulador).
 3. Pulsa en **Run / Install APK**.
 4. En el escritorio de tu móvil, mantén pulsado -> **Widgets** -> Busca **Widget UV** -> Arrastra el widget **1x1** a tu pantalla de inicio.
 

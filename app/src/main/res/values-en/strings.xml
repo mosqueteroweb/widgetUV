@@ -1,0 +1,13 @@
+<resources>
+    <string name="widget_name">Sun protection (1x1)</string>
+    <string name="widget_2x1_name">Sun protection (2x1)</string>
+    <string name="widget_2x2_name">Sun protection (2x2)</string>
+    <string name="widget_description">When to protect yourself and the UV index right now.</string>
+    <string name="widget_2x1_description">When to protect yourself and how the UV index rises and falls during the day.</string>
+    <string name="widget_2x2_description">When to protect yourself, the UV index hour by hour and the peak of the day.</string>
+    <string name="preview_place">Madrid</string>
+    <string name="preview_label">Protect</string>
+    <string name="preview_hours">11–17 h</string>
+    <string name="preview_now">Now 0.8</string>
+    <string name="preview_now_max">Now 0.8, peak 7.1</string>
+</resources>
