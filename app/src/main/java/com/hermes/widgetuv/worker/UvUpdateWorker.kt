@@ -42,7 +42,7 @@ class UvSyncWorker(
 
     override suspend fun doWork(): Result {
         val downloaded = try {
-            UvRepository(context).sync()
+            UvRepository(context).syncInBackground()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

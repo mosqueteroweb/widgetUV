@@ -2,6 +2,13 @@
 
 **Compilación:** desde el 26-10-2026 Widget UV se compila y firma solo en el equipo del autor. GitHub guarda el código; no ejecuta compilaciones (se retira el flujo de GitHub Actions).
 
+## 2.0.1 — 22 de diciembre de 2026
+
+- **Ubicación en interiores:** si la posición nueva tarda, se usa la que el móvil ya conoce (de las últimas 6 horas). Antes la app se rendía a los 6 segundos sin mirarla y decía que no te encontraba.
+- Si la posición conocida tiene menos de 10 minutos se usa directamente, y la app tarda menos en actualizarse.
+- Las descargas automáticas usan el lugar de la última vez que abriste la app. Antes pedían la ubicación en segundo plano, donde Android no la da, y el lugar quedaba como «no encontrado».
+- El aviso dice qué pasa (sin permiso, ubicación apagada o no encontrada), tiene un botón para arreglarlo y ya no es rojo.
+
 ## 2.0.0 — 22 de diciembre de 2026
 
 **Autor: Mosqueteroweb.** De «qué índice hay ahora» a «cuándo tengo que protegerme hoy»:

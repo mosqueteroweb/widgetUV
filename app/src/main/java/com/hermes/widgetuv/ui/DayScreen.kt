@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hermes.widgetuv.R
 import com.hermes.widgetuv.ui.theme.card
+import com.hermes.widgetuv.data.location.LocationProblem
 import com.hermes.widgetuv.data.model.DayUv
 import com.hermes.widgetuv.data.model.LocationSource
 import com.hermes.widgetuv.data.model.UvRiskLevel
@@ -69,8 +70,10 @@ internal fun DayScreen(
     snapshot: UvSnapshot,
     isEnglish: Boolean,
     isLoading: Boolean,
+    problem: LocationProblem?,
     hasFailed: Boolean,
     onRefresh: () -> Unit,
+    onSolveLocation: () -> Unit,
     onChoosePlace: () -> Unit,
     onAbout: () -> Unit,
     onToggleLanguage: () -> Unit
@@ -90,8 +93,8 @@ internal fun DayScreen(
         Header(snapshot, isEnglish, isLoading, onRefresh, onChoosePlace, onToggleLanguage)
         DayTabs(showsTomorrow, isEnglish) { showsTomorrow = it }
 
-        if (!isLoading && (snapshot.source == LocationSource.SAVED || snapshot.source == LocationSource.DEFAULT)) {
-            LocationNotice(isEnglish, snapshot, onChoosePlace)
+        if (!isLoading && problem != null) {
+            LocationNotice(isEnglish, snapshot, problem, onSolveLocation, onChoosePlace)
         }
 
         if (day == null) {
@@ -319,28 +322,43 @@ private fun Footer(snapshot: UvSnapshot, isEnglish: Boolean, isLoading: Boolean,
     }
 }
 
-/** The figures are for another place than the user's: say so instead of showing them as local. */
+/** The figures may be for another place than the user's: say why, and offer the way out. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LocationNotice(isEnglish: Boolean, snapshot: UvSnapshot, onChoosePlace: () -> Unit) {
+private fun LocationNotice(
+    isEnglish: Boolean,
+    snapshot: UvSnapshot,
+    problem: LocationProblem,
+    onSolve: () -> Unit,
+    onChoosePlace: () -> Unit
+) {
+    fun pick(es: String, en: String) = if (isEnglish) en else es
+    val (reason, action) = when (problem) {
+        LocationProblem.NO_PERMISSION ->
+            pick("La app no tiene permiso de ubicación.", "The app is not allowed to use your location.") to
+                pick("Dar permiso", "Allow it")
+        LocationProblem.TURNED_OFF ->
+            pick("La ubicación del móvil está apagada.", "Location is turned off on your phone.") to
+                pick("Encenderla", "Turn it on")
+        LocationProblem.NOT_FOUND ->
+            pick("El móvil no ha encontrado tu ubicación.", "Your phone could not find your location.") to
+                pick("Reintentar", "Try again")
+    }
     val place = snapshot.placeName
-    val isDefault = snapshot.source == LocationSource.DEFAULT
-    InfoCard(color = MaterialTheme.colorScheme.errorContainer) {
-        Text(
-            text = when {
-                isDefault && isEnglish -> "Your location could not be found, so these figures are for $place."
-                isDefault -> "No se ha podido encontrar tu ubicación, así que estos datos son de $place."
-                isEnglish -> "Your location could not be found. These figures are for the last known place: $place."
-                else -> "No se ha podido encontrar tu ubicación. Estos datos son del último lugar conocido: $place."
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onErrorContainer
-        )
-        TextButton(onClick = onChoosePlace, contentPadding = PaddingValues(horizontal = 0.dp)) {
-            Text(
-                text = if (isEnglish) "Choose a town" else "Elegir una ciudad",
-                color = MaterialTheme.colorScheme.onErrorContainer,
-                fontWeight = FontWeight.Bold
-            )
+    val whose = if (snapshot.source == LocationSource.DEFAULT) {
+        pick("Estos datos son de $place.", "These figures are for $place.")
+    } else {
+        pick("Estos datos son del último lugar conocido: $place.", "These figures are for the last known place: $place.")
+    }
+    val color = MaterialTheme.colorScheme.onSecondaryContainer
+    InfoCard(color = MaterialTheme.colorScheme.secondaryContainer) {
+        Text("$reason $whose", style = MaterialTheme.typography.bodyMedium, color = color)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            listOf(action to onSolve, pick("Elegir una ciudad", "Choose a town") to onChoosePlace).forEach { (label, onClick) ->
+                TextButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 0.dp)) {
+                    Text(label, color = color, fontWeight = FontWeight.Bold)
+                }
+            }
         }
     }
 }

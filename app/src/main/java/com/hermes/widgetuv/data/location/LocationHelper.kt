@@ -6,12 +6,16 @@ import android.content.pm.PackageManager
 import android.location.Address
 import android.location.Geocoder
 import android.location.Location
+import android.location.LocationManager
 import android.os.Build
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import com.hermes.widgetuv.data.model.LocationSource
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
@@ -30,55 +34,82 @@ data class GeoCoordinates(
     val source: LocationSource = LocationSource.CURRENT
 )
 
+/** Why the phone could not be located. */
+enum class LocationProblem { NO_PERMISSION, TURNED_OFF, NOT_FOUND }
+
 class LocationHelper(private val context: Context) {
     private val fusedClient = LocationServices.getFusedLocationProviderClient(context)
+    private val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
 
     // Fallback default coordinates (Madrid, Spain)
     val defaultLocation = GeoCoordinates(40.4168, -3.7038, "Madrid", LocationSource.DEFAULT)
 
-    fun hasLocationPermission(): Boolean {
-        val coarse = ContextCompat.checkSelfPermission(
-            context,
-            android.Manifest.permission.ACCESS_COARSE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-        return coarse
+    /** What the user has to change for the phone to be located, or null when nothing is in the way. */
+    fun obstacle(): LocationProblem? {
+        if (!hasLocationPermission()) return LocationProblem.NO_PERMISSION
+        val isOn = locationManager?.let { LocationManagerCompat.isLocationEnabled(it) } ?: false
+        return if (isOn) null else LocationProblem.TURNED_OFF
+    }
+
+    private fun hasLocationPermission(): Boolean = ContextCompat.checkSelfPermission(
+        context,
+        android.Manifest.permission.ACCESS_COARSE_LOCATION
+    ) == PackageManager.PERMISSION_GRANTED
+
+    /** Only with the app on screen: Android gives no location in the background. */
+    suspend fun getCurrentLocation(): GeoCoordinates {
+        val location = (if (obstacle() == null) locate() else null) ?: return getSavedOrDefault()
+        // Rounded to ~1 km before it is stored or sent to Open-Meteo / BigDataCloud: UV does not change within a town.
+        val lat = toKilometre(location.latitude)
+        val lon = toKilometre(location.longitude)
+        val coords = GeoCoordinates(lat, lon, getProvinceName(lat, lon))
+        saveCustomLocation(coords.latitude, coords.longitude, coords.label)
+        return coords
+    }
+
+    /**
+     * A position the phone already has is good enough if it is recent. Otherwise a new one is requested and,
+     * if it does not come in time (usual indoors), the known one is used while it is from the last few hours.
+     */
+    private suspend fun locate(): Location? {
+        val known = lastKnown()
+        if (known != null && known.ageMillis() <= RECENT_MILLIS) return known
+        return requestNew() ?: known?.takeIf { it.ageMillis() <= USABLE_MILLIS }
+    }
+
+    /** The newest of what Google Play services and Android itself remember. */
+    @SuppressLint("MissingPermission")
+    private suspend fun lastKnown(): Location? {
+        val fromGoogle = orNull(2_000) { fusedClient.lastLocation.await() }
+        val fromAndroid = locationManager?.let { manager ->
+            manager.allProviders.mapNotNull { runCatching { manager.getLastKnownLocation(it) }.getOrNull() }
+        }.orEmpty()
+        return (fromAndroid + listOfNotNull(fromGoogle)).minByOrNull { it.ageMillis() }
     }
 
     @SuppressLint("MissingPermission")
-    suspend fun getCurrentLocation(): GeoCoordinates {
-        if (!hasLocationPermission()) {
-            return getSavedOrDefault()
-        }
-
+    private suspend fun requestNew(): Location? {
+        val cancellation = CancellationTokenSource()
         return try {
-            val location: Location? = withTimeoutOrNull(6000) {
-                // Fetch fresh high-accuracy / balanced location
-                val cts = CancellationTokenSource()
-                fusedClient.getCurrentLocation(
-                    Priority.PRIORITY_BALANCED_POWER_ACCURACY,
-                    cts.token
-                ).await() ?: fusedClient.lastLocation.await()
+            orNull(REQUEST_MILLIS) {
+                fusedClient.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, cancellation.token).await()
             }
-
-            if (location != null) {
-                // Rounded to ~1 km before it is stored or sent to Open-Meteo / BigDataCloud: UV does not change within a town.
-                val lat = toKilometre(location.latitude)
-                val lon = toKilometre(location.longitude)
-                val provinceName = getProvinceName(lat, lon)
-                val coords = GeoCoordinates(
-                    latitude = lat,
-                    longitude = lon,
-                    label = provinceName
-                )
-                saveCustomLocation(coords.latitude, coords.longitude, coords.label)
-                coords
-            } else {
-                getSavedOrDefault()
-            }
-        } catch (e: Exception) {
-            getSavedOrDefault()
+        } finally {
+            cancellation.cancel()
         }
     }
+
+    /** Null when it fails or takes longer than [millis]; leaving the screen still cancels it. */
+    private suspend fun <T> orNull(millis: Long, block: suspend () -> T?): T? = try {
+        withTimeoutOrNull(millis) { block() }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun Location.ageMillis(): Long =
+        (SystemClock.elapsedRealtimeNanos() - elapsedRealtimeNanos).coerceAtLeast(0) / 1_000_000
 
     suspend fun getProvinceName(lat: Double, lon: Double): String = withContext(Dispatchers.IO) {
         // 1. Try Android Native Geocoder
@@ -179,7 +210,8 @@ class LocationHelper(private val context: Context) {
 
     private fun toKilometre(value: Double): Double = Math.round(value * 100.0) / 100.0
 
-    private fun getSavedOrDefault(): GeoCoordinates {
+    /** The last place found, or Madrid, without asking the phone. */
+    fun getSavedOrDefault(): GeoCoordinates {
         val prefs = context.getSharedPreferences("widget_uv_prefs", Context.MODE_PRIVATE)
         val lat = prefs.getFloat("custom_lat", defaultLocation.latitude.toFloat()).toDouble()
         val lon = prefs.getFloat("custom_lon", defaultLocation.longitude.toFloat()).toDouble()
@@ -195,5 +227,11 @@ class LocationHelper(private val context: Context) {
             .putFloat("custom_lon", lon.toFloat())
             .putString("custom_label", label)
             .apply()
+    }
+
+    private companion object {
+        const val RECENT_MILLIS = 10 * 60_000L
+        const val USABLE_MILLIS = 6 * 60 * 60_000L
+        const val REQUEST_MILLIS = 10_000L
     }
 }

@@ -5,6 +5,7 @@ import com.google.gson.Gson
 import com.hermes.widgetuv.data.api.OpenMeteoClient
 import com.hermes.widgetuv.data.location.GeoCoordinates
 import com.hermes.widgetuv.data.location.LocationHelper
+import com.hermes.widgetuv.data.location.LocationProblem
 import com.hermes.widgetuv.data.location.PlaceStore
 import com.hermes.widgetuv.data.model.LocationSource
 import com.hermes.widgetuv.data.model.Place
@@ -25,14 +26,32 @@ class UvRepository(context: Context) {
     }
 
     suspend fun downloadIfMissing() {
-        if (!snapshot().hasData) sync()
+        if (!snapshot().hasData) syncInBackground()
     }
 
     /** Locates (unless a town was chosen) and downloads. False when it could not: the old forecast stays. */
-    suspend fun sync(): Boolean {
+    suspend fun sync(): Boolean = download { locationHelper.getCurrentLocation() }
+
+    /**
+     * Downloads for the place of the last time the app was open. Android gives no location in the background,
+     * so asking for it here only made a well located place look like a lost one.
+     */
+    suspend fun syncInBackground(): Boolean = download {
+        val saved = locationHelper.getSavedOrDefault()
+        saved.copy(source = readForecast(null)?.source ?: saved.source)
+    }
+
+    /** The problem the user should know about, or null when the forecast is for the right place. */
+    fun locationProblem(): LocationProblem? {
+        val source = snapshot().source
+        if (source != LocationSource.SAVED && source != LocationSource.DEFAULT) return null
+        return locationHelper.obstacle() ?: LocationProblem.NOT_FOUND
+    }
+
+    private suspend fun download(locate: suspend () -> GeoCoordinates): Boolean {
         val chosen = places.chosen
         val target = chosen?.let { GeoCoordinates(it.latitude, it.longitude, it.name, LocationSource.MANUAL) }
-            ?: locationHelper.getCurrentLocation()
+            ?: locate()
         val downloaded = client.fetchUv(target.latitude, target.longitude).getOrNull() ?: return false
         // The place was changed meanwhile: this forecast is no longer the one wanted.
         if (places.chosen != chosen) return false
