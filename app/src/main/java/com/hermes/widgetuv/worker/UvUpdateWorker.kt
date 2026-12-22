@@ -3,7 +3,6 @@ package com.hermes.widgetuv.worker
 import android.content.Context
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.state.updateAppWidgetState
-import androidx.glance.appwidget.updateAll
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.hermes.widgetuv.data.LanguageManager
@@ -18,44 +17,20 @@ suspend fun updateAllGlanceWidgets(context: Context) {
     val isEnglish = LanguageManager.isEnglish(appContext)
     val nowStr = System.currentTimeMillis().toString()
 
-    try {
-        val manager = GlanceAppWidgetManager(appContext)
-        val ids1 = manager.getGlanceIds(UvGlanceWidget::class.java)
-        ids1.forEach { id ->
-            updateAppWidgetState(appContext, id) { prefs ->
-                prefs[WidgetKeys.IS_ENGLISH] = isEnglish
-                prefs[WidgetKeys.REFRESH_TRIGGER] = nowStr
+    val manager = GlanceAppWidgetManager(appContext)
+    listOf(UvGlanceWidget(), UvGlanceWidget2x1(), UvGlanceWidget2x2()).forEach { widget ->
+        try {
+            manager.getGlanceIds(widget.javaClass).forEach { id ->
+                updateAppWidgetState(appContext, id) { prefs ->
+                    prefs[WidgetKeys.IS_ENGLISH] = isEnglish
+                    prefs[WidgetKeys.REFRESH_TRIGGER] = nowStr
+                }
+                widget.update(appContext, id)
             }
-            UvGlanceWidget().update(appContext, id)
+        } catch (e: Exception) {
+            // One size failing must not leave the others without their update.
         }
-    } catch (e: Exception) {}
-    try { UvGlanceWidget().updateAll(appContext) } catch (e: Exception) {}
-
-    try {
-        val manager = GlanceAppWidgetManager(appContext)
-        val ids2 = manager.getGlanceIds(UvGlanceWidget2x1::class.java)
-        ids2.forEach { id ->
-            updateAppWidgetState(appContext, id) { prefs ->
-                prefs[WidgetKeys.IS_ENGLISH] = isEnglish
-                prefs[WidgetKeys.REFRESH_TRIGGER] = nowStr
-            }
-            UvGlanceWidget2x1().update(appContext, id)
-        }
-    } catch (e: Exception) {}
-    try { UvGlanceWidget2x1().updateAll(appContext) } catch (e: Exception) {}
-
-    try {
-        val manager = GlanceAppWidgetManager(appContext)
-        val ids3 = manager.getGlanceIds(UvGlanceWidget2x2::class.java)
-        ids3.forEach { id ->
-            updateAppWidgetState(appContext, id) { prefs ->
-                prefs[WidgetKeys.IS_ENGLISH] = isEnglish
-                prefs[WidgetKeys.REFRESH_TRIGGER] = nowStr
-            }
-            UvGlanceWidget2x2().update(appContext, id)
-        }
-    } catch (e: Exception) {}
-    try { UvGlanceWidget2x2().updateAll(appContext) } catch (e: Exception) {}
+    }
 }
 
 /**

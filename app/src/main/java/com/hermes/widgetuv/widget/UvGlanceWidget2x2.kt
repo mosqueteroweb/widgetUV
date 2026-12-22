@@ -16,7 +16,6 @@ import androidx.glance.GlanceModifier
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
-import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
@@ -35,7 +34,6 @@ import com.hermes.widgetuv.data.model.UvHourlyPoint
 import com.hermes.widgetuv.data.model.UvRiskLevel
 import com.hermes.widgetuv.data.repository.UvRepository
 import com.hermes.widgetuv.ui.MainActivity
-import com.hermes.widgetuv.worker.UvScheduleManager
 import java.time.LocalDateTime
 import java.util.Locale
 
@@ -48,10 +46,12 @@ class UvGlanceWidget2x2 : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val repository = UvRepository(context)
-        val (info, hourly) = repository.getCurrentUvInfo(forceGpsSync = false)
+        // Downloads today's forecast if it is not cached yet; the content reads it from the cache.
+        repository.getCurrentUvInfo(forceGpsSync = false)
 
         provideContent {
             val prefs = currentState<Preferences>()
+            val (info, hourly) = rememberUvInfo(repository)
             val isEnglish = prefs[WidgetKeys.IS_ENGLISH] ?: LanguageManager.isEnglish(context)
             UvWidget2x2Content(isEnglish = isEnglish, info = info, hourlyList = hourly)
         }
@@ -62,7 +62,7 @@ class UvGlanceWidget2x2 : GlanceAppWidget() {
         val size = LocalSize.current
         val scale = widgetScale(size, 160.dp, 160.dp)
         val risk = info.riskLevel
-        val riskColor = Color(android.graphics.Color.parseColor(risk.hexColor))
+        val summary = WidgetSummary(info, isEnglish)
         val darkCardBg = Color(0xDD121316)
         val textSecondary = Color(0xFF94A3B8)
         val currentHour = LocalDateTime.now().hour
@@ -93,8 +93,7 @@ class UvGlanceWidget2x2 : GlanceAppWidget() {
                 .padding(12.dp)
                 .clickable(actionStartActivity<MainActivity>())
                 .semantics {
-                    contentDescription = risk.spokenDescription(formatUv(info.currentUv, isEnglish), isEnglish) +
-                        (if (isEnglish) ". Peak ${formatUv(info.maxTodayUv, isEnglish)} at ${info.maxTime}" else ". Máximo ${formatUv(info.maxTodayUv, isEnglish)} a las ${info.maxTime}")
+                    contentDescription = summary.description
                 }
         ) {
             Column(
@@ -109,14 +108,16 @@ class UvGlanceWidget2x2 : GlanceAppWidget() {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "📍 ${info.locationName}",
+                        text = if (info.hasData) "📍 ${info.locationName}" else "☀️ UV",
+                        maxLines = 1,
+                        modifier = GlanceModifier.defaultWeight(),
                         style = TextStyle(
                             color = ColorProvider(Color.White),
                             fontSize = (12 * scale).sp,
                             fontWeight = FontWeight.Bold
                         )
                     )
-                    Spacer(modifier = GlanceModifier.defaultWeight())
+                    Spacer(modifier = GlanceModifier.width(6.dp))
                     Text(
                         text = String.format(Locale.US, "%02d:00", currentHour),
                         style = TextStyle(
@@ -130,9 +131,9 @@ class UvGlanceWidget2x2 : GlanceAppWidget() {
 
                 // Center Value & Risk Badge
                 Text(
-                    text = formatUv(info.currentUv, isEnglish),
+                    text = summary.value,
                     style = TextStyle(
-                        color = ColorProvider(risk.textColor(onDark = true)),
+                        color = ColorProvider(summary.valueColor),
                         fontSize = (34 * scale).sp,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center
@@ -141,14 +142,14 @@ class UvGlanceWidget2x2 : GlanceAppWidget() {
 
                 Box(
                     modifier = GlanceModifier
-                        .background(ColorProvider(riskColor))
+                        .background(ColorProvider(summary.badgeColor))
                         .cornerRadius(6.dp)
                         .padding(horizontal = 8.dp, vertical = 2.dp)
                 ) {
                     Text(
-                        text = risk.getLabel(isEnglish).uppercase(Locale.getDefault()),
+                        text = summary.badge,
                         style = TextStyle(
-                            color = ColorProvider(risk.badgeTextColor),
+                            color = ColorProvider(summary.badgeTextColor),
                             fontSize = (10 * scale).sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -159,7 +160,7 @@ class UvGlanceWidget2x2 : GlanceAppWidget() {
 
                 val peakPrefix = if (isEnglish) "Peak:" else "Pico hoy:"
                 Text(
-                    text = "$peakPrefix ${formatUv(info.maxTodayUv, isEnglish)} (${info.maxTime})",
+                    text = if (info.hasData) "$peakPrefix ${formatUv(info.maxTodayUv, isEnglish)} (${info.maxTime})" else "",
                     style = TextStyle(
                         color = ColorProvider(textSecondary),
                         fontSize = (10 * scale).sp,
@@ -230,7 +231,9 @@ class UvGlanceWidget2x2 : GlanceAppWidget() {
                         .cornerRadius(8.dp)
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
-                    val tip = if (isEnglish) {
+                    val tip = if (!info.hasData) {
+                        if (isEnglish) "Open the app to update" else "Abre la app para actualizar"
+                    } else if (isEnglish) {
                         when (risk) {
                             UvRiskLevel.LOW -> "🟢 Safe outdoors with no risk"
                             UvRiskLevel.MODERATE -> "🟡 Wear SPF 30 & sunglasses"
@@ -256,14 +259,5 @@ class UvGlanceWidget2x2 : GlanceAppWidget() {
                 }
             }
         }
-    }
-}
-
-class UvWidget2x2Receiver : GlanceAppWidgetReceiver() {
-    override val glanceAppWidget: GlanceAppWidget = UvGlanceWidget2x2()
-
-    override fun onEnabled(context: Context) {
-        super.onEnabled(context)
-        UvScheduleManager.setupAllSchedules(context)
     }
 }

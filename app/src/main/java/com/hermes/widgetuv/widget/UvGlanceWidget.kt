@@ -32,7 +32,6 @@ import com.hermes.widgetuv.data.LanguageManager
 import com.hermes.widgetuv.data.model.UvCurrentInfo
 import com.hermes.widgetuv.data.repository.UvRepository
 import com.hermes.widgetuv.ui.MainActivity
-import java.util.Locale
 
 class UvGlanceWidget : GlanceAppWidget() {
 
@@ -43,10 +42,12 @@ class UvGlanceWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val repository = UvRepository(context)
-        val (info, _) = repository.getCurrentUvInfo(forceGpsSync = false)
+        // Downloads today's forecast if it is not cached yet; the content reads it from the cache.
+        repository.getCurrentUvInfo(forceGpsSync = false)
 
         provideContent {
             val prefs = currentState<Preferences>()
+            val (info, _) = rememberUvInfo(repository)
             val isEnglish = prefs[WidgetKeys.IS_ENGLISH] ?: LanguageManager.isEnglish(context)
             UvWidgetContent(isEnglish = isEnglish, info = info)
         }
@@ -56,8 +57,7 @@ class UvGlanceWidget : GlanceAppWidget() {
     private fun UvWidgetContent(isEnglish: Boolean, info: UvCurrentInfo) {
         val size = LocalSize.current
         val scale = widgetScale(size, 80.dp, 80.dp)
-        val risk = info.riskLevel
-        val riskColor = Color(android.graphics.Color.parseColor(risk.hexColor))
+        val summary = WidgetSummary(info, isEnglish)
         val darkCardBg = Color(0xDD121316)
         val textSecondary = Color(0xFF94A3B8)
 
@@ -67,11 +67,10 @@ class UvGlanceWidget : GlanceAppWidget() {
                 .fillMaxSize()
                 .background(ColorProvider(darkCardBg))
                 .cornerRadius(22.dp)
-                .padding(8.dp)
+                .padding(horizontal = 4.dp, vertical = 8.dp)
                 .clickable(actionStartActivity<MainActivity>())
                 .semantics {
-                    contentDescription = risk.spokenDescription(formatUv(info.currentUv, isEnglish), isEnglish) +
-                        (if (isEnglish) ". Peak ${formatUv(info.maxTodayUv, isEnglish)} at ${info.maxTime}" else ". Máximo ${formatUv(info.maxTodayUv, isEnglish)} a las ${info.maxTime}")
+                    contentDescription = summary.description
                 }
         ) {
             Column(
@@ -86,7 +85,8 @@ class UvGlanceWidget : GlanceAppWidget() {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "☀️ UV",
+                        text = summary.header,
+                        maxLines = 1,
                         style = TextStyle(
                             color = ColorProvider(textSecondary),
                             fontSize = (11 * scale).sp,
@@ -99,9 +99,9 @@ class UvGlanceWidget : GlanceAppWidget() {
 
                 // UV Value (Large Number)
                 Text(
-                    text = formatUv(info.currentUv, isEnglish),
+                    text = summary.value,
                     style = TextStyle(
-                        color = ColorProvider(risk.textColor(onDark = true)),
+                        color = ColorProvider(summary.valueColor),
                         fontSize = (28 * scale).sp,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center
@@ -111,14 +111,15 @@ class UvGlanceWidget : GlanceAppWidget() {
                 // Risk Level Badge
                 Box(
                     modifier = GlanceModifier
-                        .background(ColorProvider(riskColor))
+                        .background(ColorProvider(summary.badgeColor))
                         .cornerRadius(6.dp)
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
                 ) {
                     Text(
-                        text = risk.getLabel(isEnglish).uppercase(Locale.getDefault()),
+                        text = summary.badge,
+                        maxLines = 1,
                         style = TextStyle(
-                            color = ColorProvider(risk.badgeTextColor),
+                            color = ColorProvider(summary.badgeTextColor),
                             fontSize = (10 * scale).sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -130,7 +131,8 @@ class UvGlanceWidget : GlanceAppWidget() {
                 // Peak UV
                 val maxPrefix = if (isEnglish) "Peak" else "Máx"
                 Text(
-                    text = "$maxPrefix ${formatUv(info.maxTodayUv, isEnglish)} (${info.maxTime})",
+                    text = if (info.hasData) "$maxPrefix ${formatUv(info.maxTodayUv, isEnglish)} · ${info.maxTime.substringBefore(":").toInt()}h" else WidgetSummary.openAppHint(isEnglish),
+                    maxLines = 1,
                     style = TextStyle(
                         color = ColorProvider(textSecondary),
                         fontSize = (10 * scale).sp,

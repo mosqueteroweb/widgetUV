@@ -76,6 +76,9 @@ data class UvHourlyPoint(
     val uv: Double
 )
 
+/** Where the forecast's place comes from: anything but CURRENT means the phone could not be located. */
+enum class LocationSource { CURRENT, SAVED, DEFAULT }
+
 data class CachedDayForecast(
     val dateIso: String,
     val hourly24Uv: List<Double>,
@@ -84,7 +87,9 @@ data class CachedDayForecast(
     val maxTime: String,
     val locationLabel: String,
     val lastSyncTimestamp: Long,
-    val syncSlot: String
+    val syncSlot: String,
+    /** Null in forecasts cached before 1.6.1. */
+    val locationSource: LocationSource? = null
 )
 
 data class UvCurrentInfo(
@@ -94,13 +99,28 @@ data class UvCurrentInfo(
     val isDay: Boolean,
     val locationName: String,
     val syncSlot: String = "",
-    val lastUpdated: Long = System.currentTimeMillis()
+    val lastUpdated: Long = System.currentTimeMillis(),
+    /** False when there is no forecast for today: 0.0 would otherwise read as "low, no risk". */
+    val hasData: Boolean = true,
+    val locationSource: LocationSource = LocationSource.CURRENT
 ) {
     val riskLevel: UvRiskLevel
         get() = UvRiskLevel.fromValue(currentUv)
 
     val maxRiskLevel: UvRiskLevel
         get() = UvRiskLevel.fromValue(maxTodayUv)
+
+    companion object {
+        fun noData() = UvCurrentInfo(
+            currentUv = 0.0,
+            maxTodayUv = 0.0,
+            maxTime = "--:--",
+            isDay = false,
+            locationName = "",
+            lastUpdated = 0L,
+            hasData = false
+        )
+    }
 }
 
 data class OpenMeteoHourly(

@@ -37,12 +37,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import com.hermes.widgetuv.data.model.LocationSource
 import com.hermes.widgetuv.BuildConfig
 import com.hermes.widgetuv.R
 import com.hermes.widgetuv.data.LanguageManager
@@ -55,7 +59,9 @@ import com.hermes.widgetuv.worker.UvScheduleManager
 import com.hermes.widgetuv.worker.updateAllGlanceWidgets
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
+import java.time.Duration
 import java.time.LocalDateTime
+import java.time.temporal.ChronoUnit
 import java.util.Date
 import java.util.Locale
 
@@ -97,6 +103,7 @@ fun UvMainScreen() {
     var uvInfo by remember { mutableStateOf<UvCurrentInfo?>(null) }
     var hourlyList by remember { mutableStateOf<List<UvHourlyPoint>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
+    var lastLoad by remember { mutableStateOf<LocalDateTime?>(null) }
     var selectedRecTab by remember { mutableIntStateOf(0) }
 
     fun loadData(forceGps: Boolean = true) {
@@ -105,6 +112,7 @@ fun UvMainScreen() {
             val (info, hourly) = repository.getCurrentUvInfo(forceGpsSync = forceGps, slotTag = "APP_OPEN")
             uvInfo = info
             hourlyList = hourly
+            lastLoad = LocalDateTime.now()
             isLoading = false
             updateAllGlanceWidgets(context)
         }
@@ -140,8 +148,24 @@ fun UvMainScreen() {
         }
     }
 
+    // Coming back from recents does not recreate the activity: without this the screen kept showing the
+    // hour, and even the day, it was left on.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && !isLoading && needsReload(lastLoad, LocalDateTime.now())) {
+                val (info, hourly) = repository.cachedUvInfo()
+                uvInfo = info.takeIf { it.hasData }
+                hourlyList = hourly
+                loadData(forceGps = true)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     // Center hourly curve on current hour automatically
-    LaunchedEffect(hourlyList) {
+    LaunchedEffect(hourlyList, lastLoad) {
         if (hourlyList.isNotEmpty()) {
             val currentHour = LocalDateTime.now().hour
             val currentHourIndex = hourlyList.indexOfFirst {
@@ -219,6 +243,8 @@ fun UvMainScreen() {
                 ) {
                     CircularProgressIndicator()
                 }
+            } else if (uvInfo?.hasData == false) {
+                NoDataNotice(isEnglish = isEnglish, isLoading = isLoading, onRetry = { loadData(forceGps = true) })
             } else {
                 uvInfo?.let { info ->
                     val risk = info.riskLevel
@@ -259,6 +285,10 @@ fun UvMainScreen() {
                                         fontSize = 12.sp
                                     )
                                 }
+                            }
+
+                            if (!isLoading && info.locationSource != LocationSource.CURRENT) {
+                                LocationNotice(isEnglish = isEnglish, info = info)
                             }
 
                             // 2. UV Circle Display
@@ -692,12 +722,13 @@ fun UvMainScreen() {
                             // Subtle GPS schedule hint
                             val dateStr = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(info.lastUpdated))
                             val syncText = if (isEnglish) {
-                                "Updated: $dateStr · Automatic at 7:00 AM and 2:00 PM"
+                                "Updated: $dateStr · Automatic at 7:00 AM and 2:00 PM\nThe place is updated when you open the app"
                             } else {
-                                "Actualizado: $dateStr · Automático a las 7:00 y 14:00"
+                                "Actualizado: $dateStr · Automático a las 7:00 y 14:00\nEl lugar se actualiza al abrir la app"
                             }
                             Text(
                                 text = syncText,
+                                textAlign = TextAlign.Center,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.outline
                             )
@@ -738,6 +769,78 @@ fun UvMainScreen() {
                     )
                 }
             }
+        }
+    }
+}
+
+/** True when the hour on screen is no longer the current one, or the data is more than ten minutes old. */
+internal fun needsReload(lastLoad: LocalDateTime?, now: LocalDateTime): Boolean =
+    lastLoad != null && (lastLoad.truncatedTo(ChronoUnit.HOURS) != now.truncatedTo(ChronoUnit.HOURS) ||
+        Duration.between(lastLoad, now).abs() >= Duration.ofMinutes(10))
+
+/** The figures are for another place than the user's: say so instead of showing them as local. */
+@Composable
+private fun LocationNotice(isEnglish: Boolean, info: UvCurrentInfo) {
+    val place = info.locationName
+    val text = when {
+        info.locationSource == LocationSource.DEFAULT && isEnglish ->
+            "Your location could not be found, so these figures are for $place."
+        info.locationSource == LocationSource.DEFAULT ->
+            "No se ha podido encontrar tu ubicación, así que estos datos son de $place."
+        isEnglish -> "Your location could not be found. These figures are for the last known place: $place."
+        else -> "No se ha podido encontrar tu ubicación. Estos datos son del último lugar conocido: $place."
+    }
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.errorContainer,
+        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
+    ) {
+        Text(
+            text = text + if (isEnglish) " Check that location is on and allowed." else " Revisa que la ubicación esté activada y permitida.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onErrorContainer,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+        )
+    }
+}
+
+/** Shown instead of the index when there is no forecast for today: a 0 would read as "no risk". */
+@Composable
+private fun NoDataNotice(isEnglish: Boolean, isLoading: Boolean, onRetry: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = if (isEnglish) "No UV data for today" else "Sin datos de UV de hoy",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = if (isEnglish) "The forecast could not be downloaded. Check your connection and try again."
+                else "No se ha podido descargar la previsión. Revisa la conexión y vuelve a intentarlo.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(20.dp))
+        Button(
+            onClick = onRetry,
+            enabled = !isLoading,
+            modifier = Modifier.heightIn(min = 52.dp),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Text(
+                text = when {
+                    isLoading && isEnglish -> "Downloading…"
+                    isLoading -> "Descargando…"
+                    isEnglish -> "Try again"
+                    else -> "Reintentar"
+                },
+                fontWeight = FontWeight.Bold
+            )
         }
     }
 }

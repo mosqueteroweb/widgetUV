@@ -11,6 +11,7 @@ import androidx.core.content.ContextCompat
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
+import com.hermes.widgetuv.data.model.LocationSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
@@ -25,14 +26,15 @@ import java.util.Locale
 data class GeoCoordinates(
     val latitude: Double,
     val longitude: Double,
-    val label: String
+    val label: String,
+    val source: LocationSource = LocationSource.CURRENT
 )
 
 class LocationHelper(private val context: Context) {
     private val fusedClient = LocationServices.getFusedLocationProviderClient(context)
 
     // Fallback default coordinates (Madrid, Spain)
-    val defaultLocation = GeoCoordinates(40.4168, -3.7038, "Madrid")
+    val defaultLocation = GeoCoordinates(40.4168, -3.7038, "Madrid", LocationSource.DEFAULT)
 
     fun hasLocationPermission(): Boolean {
         val coarse = ContextCompat.checkSelfPermission(
@@ -182,7 +184,8 @@ class LocationHelper(private val context: Context) {
         val lat = prefs.getFloat("custom_lat", defaultLocation.latitude.toFloat()).toDouble()
         val lon = prefs.getFloat("custom_lon", defaultLocation.longitude.toFloat()).toDouble()
         val label = prefs.getString("custom_label", defaultLocation.label) ?: defaultLocation.label
-        return GeoCoordinates(lat, lon, label)
+        val source = if (prefs.contains("custom_lat")) LocationSource.SAVED else LocationSource.DEFAULT
+        return GeoCoordinates(lat, lon, label, source)
     }
 
     fun saveCustomLocation(lat: Double, lon: Double, label: String) {

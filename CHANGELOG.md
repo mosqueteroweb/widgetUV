@@ -2,6 +2,17 @@
 
 **Compilación:** desde el 26-10-2026 Widget UV se compila y firma solo en el equipo del autor. GitHub guarda el código; no ejecuta compilaciones (se retira el flujo de GitHub Actions).
 
+## 1.6.1 — 22 de diciembre de 2026
+
+**Autor: Mosqueteroweb.** Datos de hoy y de donde estás:
+
+- Al volver a la app se actualizan la hora, el índice y el lugar; antes podía enseñar los datos del día anterior como actuales.
+- Los widgets recogen siempre lo último que descarga la app; antes lo ignoraban si se habían refrescado hacía menos de un minuto.
+- Si no hay previsión de hoy, la app y los widgets dicen «Sin datos» en vez de «0,0 Bajo, sin riesgo».
+- Los tres widgets dicen de qué lugar son los datos, y la app avisa cuando no ha podido encontrar tu ubicación.
+- Quitar el último widget 1x1 ya no detiene las descargas de los otros tamaños.
+- El 1x1 ya no corta la hora del máximo, ni el 2x2 la hora actual cuando el lugar tiene un nombre largo.
+
 ## 1.6.0 — 3 de noviembre de 2026
 
 **Autor: Mosqueteroweb.** Pantallas grandes y plegables (auditoría de UX en Galaxy Z Fold8). Los tres widgets se adaptan al tamaño real de su hueco: el texto crece hasta un 70 % en celdas grandes y caben tantas horas como quepan enteras, sin cortar la última. Se pueden estirar más (hasta 200 dp el 1x1 y 420 dp los otros dos). En la pantalla interior de un plegable o en una tablet, la app muestra el índice a la izquierda y la previsión y los consejos a la derecha.

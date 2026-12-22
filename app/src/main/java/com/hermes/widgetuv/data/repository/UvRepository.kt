@@ -5,6 +5,7 @@ import com.google.gson.Gson
 import com.hermes.widgetuv.data.api.OpenMeteoClient
 import com.hermes.widgetuv.data.location.LocationHelper
 import com.hermes.widgetuv.data.model.CachedDayForecast
+import com.hermes.widgetuv.data.model.LocationSource
 import com.hermes.widgetuv.data.model.UvCurrentInfo
 import com.hermes.widgetuv.data.model.UvHourlyPoint
 import java.time.LocalDate
@@ -17,32 +18,27 @@ class UvRepository(private val context: Context) {
     private val prefs = context.getSharedPreferences("widget_uv_forecast_cache", Context.MODE_PRIVATE)
     private val gson = Gson()
 
+    /** Today's forecast from the cache if there is one; otherwise (or when forced) locates and downloads. */
     suspend fun getCurrentUvInfo(forceGpsSync: Boolean = false, slotTag: String = "MANUAL"): Pair<UvCurrentInfo, List<UvHourlyPoint>> {
-        val todayStr = LocalDate.now().toString()
-        val cachedJson = prefs.getString("day_forecast_v2", null)
-        var forecast: CachedDayForecast? = null
+        if (forceGpsSync || readTodayForecast() == null) syncWithGpsAndApi(slotTag)
+        return cachedUvInfo()
+    }
 
-        if (cachedJson != null) {
-            try {
-                val parsed = gson.fromJson(cachedJson, CachedDayForecast::class.java)
-                if (parsed.dateIso == todayStr && parsed.hourly24Uv.size == 24) {
-                    forecast = parsed
-                }
-            } catch (e: Exception) {
-                forecast = null
-            }
+    private fun readTodayForecast(): CachedDayForecast? {
+        val cachedJson = prefs.getString("day_forecast_v2", null) ?: return null
+        return try {
+            gson.fromJson(cachedJson, CachedDayForecast::class.java)
+                ?.takeIf { it.dateIso == LocalDate.now().toString() && it.hourly24Uv.size == 24 }
+        } catch (e: Exception) {
+            null
         }
+    }
 
-        // If no cache for today or force sync requested, query GPS & API
-        if (forecast == null || forceGpsSync) {
-            val syncResult = syncWithGpsAndApi(slotTag)
-            if (syncResult != null) {
-                forecast = syncResult
-            }
-        }
-
+    /** What the cache says for the current hour, without location or network. */
+    fun cachedUvInfo(): Pair<UvCurrentInfo, List<UvHourlyPoint>> {
+        val forecast = readTodayForecast()
         val currentHour = LocalDateTime.now().hour
-        if (forecast != null && forecast.hourly24Uv.size == 24) {
+        if (forecast != null) {
             // Direct index matching: currentHour (0..23) corresponds exactly to hourly24Uv[currentHour]
             val currentUv = forecast.hourly24Uv.getOrElse(currentHour) { 0.0 }
             val isDay = currentUv > 0.0 || (currentHour in 7..21)
@@ -54,7 +50,8 @@ class UvRepository(private val context: Context) {
                 isDay = isDay,
                 locationName = forecast.locationLabel,
                 syncSlot = forecast.syncSlot,
-                lastUpdated = forecast.lastSyncTimestamp
+                lastUpdated = forecast.lastSyncTimestamp,
+                locationSource = forecast.locationSource ?: LocationSource.CURRENT
             )
 
             // UI Curve: filter 7:00 AM (hour 7) to 22:00 PM (hour 22)
@@ -75,14 +72,7 @@ class UvRepository(private val context: Context) {
         }
 
         // Fallback if offline and no cache
-        val fallback = UvCurrentInfo(
-            currentUv = 0.0,
-            maxTodayUv = 0.0,
-            maxTime = "--:--",
-            isDay = false,
-            locationName = "Sin datos"
-        )
-        return Pair(fallback, emptyList())
+        return Pair(UvCurrentInfo.noData(), emptyList())
     }
 
     suspend fun syncWithGpsAndApi(slotTag: String): CachedDayForecast? {
@@ -101,7 +91,8 @@ class UvRepository(private val context: Context) {
                 maxTime = parsed.currentInfo.maxTime,
                 locationLabel = location.label,
                 lastSyncTimestamp = System.currentTimeMillis(),
-                syncSlot = slotTag
+                syncSlot = slotTag,
+                locationSource = location.source
             )
 
             prefs.edit()
